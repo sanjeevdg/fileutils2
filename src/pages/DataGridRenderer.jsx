@@ -12,7 +12,13 @@ import {
     TextField, Menu, MenuItem,
 } from "@mui/material";
 
-import { DataGrid } from "@mui/x-data-grid";
+import {
+    DataGrid,
+    useGridApiContext,
+    Toolbar,
+    ToolbarButton,
+    FilterPanelTrigger
+} from "@mui/x-data-grid";
 
 import * as XLSX from "xlsx";
 
@@ -26,10 +32,154 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { getAuthHeaders } from "../utils/auth";
 import NestedDetailGrid from "./NestedDetailGrid";
 
+import FilterListIcon from "@mui/icons-material/FilterList";
 
 const API_URL =
     import.meta.env.VITE_API_URL ||
     "http://127.0.0.1:8000";
+
+
+
+
+function CustomGridToolbar(props) {
+
+    const {
+        searchText,
+        setSearchText,
+        exportToExcel,
+        exportToCSV,
+        handleRefresh,
+        exportAnchorEl,
+        setExportAnchorEl
+    } = props;
+
+    const exportMenuOpen = Boolean(exportAnchorEl);
+
+    const handleExportMenuOpen = (event) => {
+        setExportAnchorEl(event.currentTarget);
+    };
+
+    const handleExportMenuClose = () => {
+        setExportAnchorEl(null);
+    };
+
+    return (
+
+        <Toolbar
+            sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                p: 1
+            }}
+        >
+
+            {/* SEARCH */}
+
+            <TextField
+                size="small"
+                placeholder="Search records..."
+                value={searchText}
+                onChange={(e) =>
+                    setSearchText(e.target.value)
+                }
+                sx={{
+                    width: 240
+                }}
+            />
+
+
+            <Box sx={{ flexGrow: 1 }} />
+            {/* FILTER */}
+
+            <Tooltip title="Filter">
+
+                <FilterPanelTrigger
+                    render={
+                        <ToolbarButton aria-label="Filter records">
+                            <FilterListIcon />
+                        </ToolbarButton>
+                    }
+                />
+
+            </Tooltip>
+
+            {/* EXPORT DROPDOWN */}
+
+            <Tooltip title="Export">
+
+                <ToolbarButton
+                    onClick={handleExportMenuOpen}
+                    aria-label="Export"
+                >
+                    <FileDownloadIcon />
+                </ToolbarButton>
+
+            </Tooltip>
+
+            <Menu
+                anchorEl={exportAnchorEl}
+                open={exportMenuOpen}
+                onClose={handleExportMenuClose}
+                anchorOrigin={{
+                    vertical: "bottom",
+                    horizontal: "right"
+                }}
+                transformOrigin={{
+                    vertical: "top",
+                    horizontal: "right"
+                }}
+            >
+
+                <MenuItem
+                    onClick={() => {
+                        handleExportMenuClose();
+                        exportToExcel();
+                    }}
+                >
+                    <TableViewIcon
+                        fontSize="small"
+                        sx={{ mr: 1 }}
+                    />
+                    Export to Excel
+                </MenuItem>
+
+                <MenuItem
+                    onClick={() => {
+                        handleExportMenuClose();
+                        exportToCSV();
+                    }}
+                >
+                    <FileDownloadIcon
+                        fontSize="small"
+                        sx={{ mr: 1 }}
+                    />
+                    Export to CSV
+                </MenuItem>
+
+            </Menu>
+
+
+            {/* REFRESH */}
+
+            <Tooltip title="Refresh">
+
+                <ToolbarButton
+                    onClick={handleRefresh}
+                    aria-label="Refresh"
+                >
+                    <RefreshIcon />
+                </ToolbarButton>
+
+            </Tooltip>
+
+        </Toolbar>
+
+    );
+
+}
+
+
 
 
 export default function DataGridRenderer({
@@ -1144,38 +1294,8 @@ const renderExpandedContent = (row) => {
     // RENDER
     // --------------------------------------------------
 
-    return (
-
-        <Paper
-            elevation={2}
-            sx={{
-                p: 2,
-                mt: 3
-            }}
-        >
-
-           
-{/* HEADER + TOOLBAR */}
-
-<Box
-    sx={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        mb: 2,
-        gap: 2,
-        flexWrap: "wrap"
-    }}
->
-
-    {/* TITLE */}
-
-    <Typography variant="h6">
-        {widget.title || entity}
-    </Typography>
-
-
-    {/* TOOLBAR */}
+/*
+ 
 
     <Box
         sx={{
@@ -1186,7 +1306,7 @@ const renderExpandedContent = (row) => {
         }}
     >
 
-        {/* SEARCH */}
+      
 
         <TextField
             size="small"
@@ -1199,7 +1319,7 @@ const renderExpandedContent = (row) => {
         />
 
 
-        {/* EXPORT DROPDOWN */}
+        
 
         <Tooltip title="Export">
 
@@ -1256,7 +1376,7 @@ const renderExpandedContent = (row) => {
         </Menu>
 
 
-         {/* REFRESH */}
+       
 
         <Tooltip title="Refresh">
 
@@ -1279,6 +1399,42 @@ const renderExpandedContent = (row) => {
         </Tooltip>
 
     </Box>
+    */
+
+
+
+    return (
+
+        <Paper
+            elevation={2}
+            sx={{
+                p: 2,
+                mt: 3
+            }}
+        >
+
+           
+{/* HEADER + TOOLBAR */}
+
+<Box
+    sx={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        mb: 2,
+        gap: 2,
+        flexWrap: "wrap"
+    }}
+>
+
+    {/* TITLE */}
+
+    <Typography variant="h6">
+        {widget.title || entity}
+    </Typography>
+
+
+   
 
 </Box>
 
@@ -1287,6 +1443,34 @@ const renderExpandedContent = (row) => {
                 rows={filteredRows}
 
                 columns={gridColumns}
+
+
+                slots={{
+                    toolbar: CustomGridToolbar
+                }}
+
+                showToolbar
+
+                filterMode="client"
+                slotProps={{
+                    toolbar: {
+                        searchText,
+                        setSearchText,
+                        exportToExcel,
+                        exportToCSV,
+                        handleRefresh: () => {
+
+                            setExpandedRows({});
+                            setDetailState({});
+
+                            setRefreshKey(previous => previous + 1);
+
+                        },
+                        exportAnchorEl,
+                        setExportAnchorEl
+                    }
+                }}
+
 
                 getRowId={(row) => row._gridId}
 

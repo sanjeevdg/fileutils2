@@ -24,7 +24,10 @@ import {
 
 import {
     DataGrid,
-    useGridApiContext
+    useGridApiContext,
+    Toolbar,
+    ToolbarButton, 
+    FilterPanelTrigger
 } from "@mui/x-data-grid";
 
 
@@ -46,6 +49,8 @@ import DarkModeIcon from "@mui/icons-material/DarkMode";
 
 import RefreshIcon from "@mui/icons-material/Refresh";
 import MultiImageEditor from "./MultiImageEditor";
+import FilterListIcon from "@mui/icons-material/FilterList";
+
 
 import { getAuthHeaders } from "../utils/auth";
 
@@ -55,10 +60,200 @@ const API_URL =
     "http://127.0.0.1:8000";
 
 
+
+
+
+
+
+function CustomGridToolbar(props) {
+
+    const {
+        searchText,
+        setSearchText,
+        exportToExcel,
+        exportToCSV,
+        handleRefresh,
+        exportAnchorEl,
+        setExportAnchorEl,
+        darkMode,
+        setDarkMode
+    } = props;
+
+    const exportMenuOpen = Boolean(exportAnchorEl);
+
+    const handleExportMenuOpen = (event) => {
+        setExportAnchorEl(event.currentTarget);
+    };
+
+    const handleExportMenuClose = () => {
+        setExportAnchorEl(null);
+    };
+
+    return (
+
+        <Toolbar
+            sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                p: 1
+            }}
+        >
+
+            {/* SEARCH */}
+
+            <TextField
+                size="small"
+                placeholder="Search records..."
+                value={searchText}
+                onChange={(e) =>
+                    setSearchText(e.target.value)
+                }
+                sx={{
+                    width: 240
+                }}
+            />
+
+
+            <Box sx={{ flexGrow: 1 }} />
+
+
+                        {/* FILTER */}
+
+            <Tooltip title="Filter">
+
+                <FilterPanelTrigger
+                    render={
+                        <ToolbarButton aria-label="Filter records">
+                            <FilterListIcon />
+                        </ToolbarButton>
+                    }
+                />
+
+            </Tooltip>
+
+
+
+            {/* EXPORT DROPDOWN */}
+
+            <Tooltip title="Export">
+
+                <ToolbarButton
+                    onClick={handleExportMenuOpen}
+                    aria-label="Export"
+                >
+                    <FileDownloadIcon />
+                </ToolbarButton>
+
+            </Tooltip>
+
+            <Menu
+                anchorEl={exportAnchorEl}
+                open={exportMenuOpen}
+                onClose={handleExportMenuClose}
+                anchorOrigin={{
+                    vertical: "bottom",
+                    horizontal: "right"
+                }}
+                transformOrigin={{
+                    vertical: "top",
+                    horizontal: "right"
+                }}
+            >
+
+                <MenuItem
+                    onClick={() => {
+                        handleExportMenuClose();
+                        exportToExcel();
+                    }}
+                >
+                    <TableViewIcon
+                        fontSize="small"
+                        sx={{ mr: 1 }}
+                    />
+                    Export to Excel
+                </MenuItem>
+
+                <MenuItem
+                    onClick={() => {
+                        handleExportMenuClose();
+                        exportToCSV();
+                    }}
+                >
+                    <FileDownloadIcon
+                        fontSize="small"
+                        sx={{ mr: 1 }}
+                    />
+                    Export to CSV
+                </MenuItem>
+
+            </Menu>
+
+            {/* DARK / LIGHT MODE */}
+
+            <Tooltip
+                title={
+                    darkMode
+                        ? "Switch to Light Mode"
+                        : "Switch to Dark Mode"
+                }
+            >
+                <ToolbarButton
+                    onClick={() =>
+                        setDarkMode(previous => !previous)
+                    }
+                    aria-label="Toggle dark mode"
+                >
+                    {darkMode
+                        ? <LightModeIcon />
+                        : <DarkModeIcon />
+                    }
+                </ToolbarButton>
+            </Tooltip>
+            {/* REFRESH */}
+
+            <Tooltip title="Refresh">
+
+                <ToolbarButton
+                    onClick={handleRefresh}
+                    aria-label="Refresh"
+                >
+                    <RefreshIcon />
+                </ToolbarButton>
+
+            </Tooltip>
+
+        </Toolbar>
+
+    );
+
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // --------------------------------------------------
 // CELL EDITOR
 // --------------------------------------------------
-
 
 function EditableCell(props) {
 
@@ -955,148 +1150,6 @@ const exportToCSV = () => {
     </Typography>
 
 
-    {/* TOOLBAR */}
-
-    <Box
-        sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 1,
-            flexWrap: "wrap"
-        }}
-    >
-
-        {saving && (
-            <CircularProgress size={18} />
-        )}
-
-        {/* SEARCH */}
-
-        {props.showSearch !== false && (
-            <TextField
-                size="small"
-                placeholder="Search records..."
-                value={searchText}
-                onChange={event =>
-                    setSearchText(event.target.value)
-                }
-                sx={{
-                    width: 220,
-
-                    "& .MuiOutlinedInput-root": {
-                        bgcolor: "background.paper",
-                        color: "text.primary"
-                    },
-
-                    "& .MuiOutlinedInput-notchedOutline": {
-                        borderColor: "divider"
-                    }
-                }}
-            />
-        )}
-
-
-        {/* EXPORT DROPDOWN */}
-
-        <Tooltip title="Export">
-
-            <IconButton
-                size="small"
-                onClick={handleExportMenuOpen}
-                color="inherit"
-            >
-                <FileDownloadIcon />
-            </IconButton>
-
-        </Tooltip>
-
-        <Menu
-            anchorEl={exportAnchorEl}
-            open={exportMenuOpen}
-            onClose={handleExportMenuClose}
-            anchorOrigin={{
-                vertical: "bottom",
-                horizontal: "right"
-            }}
-            transformOrigin={{
-                vertical: "top",
-                horizontal: "right"
-            }}
-        >
-
-            <MenuItem
-                onClick={() => {
-                    handleExportMenuClose();
-                    exportToExcel();
-                }}
-            >
-                <TableViewIcon
-                    fontSize="small"
-                    sx={{ mr: 1 }}
-                />
-                Export to Excel
-            </MenuItem>
-
-            <MenuItem
-                onClick={() => {
-                    handleExportMenuClose();
-                    exportToCSV();
-                }}
-            >
-                <FileDownloadIcon
-                    fontSize="small"
-                    sx={{ mr: 1 }}
-                />
-                Export to CSV
-            </MenuItem>
-
-        </Menu>
-
-
-        {/* DARK / LIGHT MODE */}
-
-        <Tooltip
-            title={
-                darkMode
-                    ? "Switch to Light Mode"
-                    : "Switch to Dark Mode"
-            }
-        >
-
-            <IconButton
-                size="small"
-                onClick={() =>
-                    setDarkMode(previous => !previous)
-                }
-                color="inherit"
-            >
-                {darkMode
-                    ? <LightModeIcon />
-                    : <DarkModeIcon />
-                }
-            </IconButton>
-
-        </Tooltip>
-
-
-        {/* REFRESH */}
-
-        <Tooltip title="Refresh">
-
-            <IconButton
-                size="small"
-                onClick={() => {
-                    setRefreshKey(
-                        previous => previous + 1
-                    );
-                }}
-            >
-                <RefreshIcon />
-            </IconButton>
-
-        </Tooltip>
-
-    </Box>
 
 </Box>
 
@@ -1144,6 +1197,35 @@ const exportToCSV = () => {
             ) : (
 
                 <DataGrid
+
+
+                    slots={{
+                        toolbar: CustomGridToolbar
+                    }}
+
+                    showToolbar
+
+                    filterMode="client"    
+                    slotProps={{
+                        toolbar: {
+                            searchText,
+                            setSearchText,
+                            exportToExcel,
+                            exportToCSV,
+                            handleRefresh: () => {
+
+                                setExpandedRows({});
+                                setDetailState({});
+
+                                setRefreshKey(previous => previous + 1);
+
+                            },
+                            exportAnchorEl,
+                            setExportAnchorEl,
+                            darkMode,
+                            setDarkMode
+                        }
+                    }}    
 
                     rows={filteredRows}
 
