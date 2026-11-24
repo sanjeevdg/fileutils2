@@ -6,6 +6,8 @@ import {
     Typography
 } from "@mui/material";
 
+import { Gauge, gaugeClasses } from '@mui/x-charts/Gauge';
+
 const API_URL = import.meta.env.VITE_API_URL;
 
 export default function StatRenderer({
@@ -161,12 +163,23 @@ export default function StatRenderer({
     ) {
 
         displayValue =
-            Number(value || 0).toFixed(2);
+            Number(value || 0).toFixed(1);
     }
 
     // -----------------------------------------
     // RENDER
     // -----------------------------------------
+
+/*
+ <Typography variant="h4">
+
+                    {loading
+                        ? "..."
+                        : displayValue}
+
+                </Typography>
+                */
+
 
     return (
         <Card>
@@ -180,13 +193,7 @@ export default function StatRenderer({
                     {title}
                 </Typography>
 
-                <Typography variant="h4">
-
-                    {loading
-                        ? "..."
-                        : displayValue}
-
-                </Typography>
+               
 
                 {error && (
                     <Typography
@@ -196,6 +203,24 @@ export default function StatRenderer({
                         {error}
                     </Typography>
                 )}
+
+
+
+                <Gauge
+                  value={displayValue}
+                  startAngle={-110}
+                  endAngle={110}
+                  height={100}
+                  sx={{
+                    "& .MuiGauge-valueText": {
+                      fontSize: 40,
+                      transform: 'translate(0px, 0px)',
+                    },
+                  }}
+                  text={({ value, valueMax }) => `${value}`}
+                />
+
+
 
             </CardContent>
 

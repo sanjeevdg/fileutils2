@@ -27,6 +27,12 @@ import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import PersonIcon from "@mui/icons-material/Person";
 import LogoutIcon from "@mui/icons-material/Logout";
 
+import DarkModeIcon from "@mui/icons-material/DarkMode";
+import LightModeIcon from "@mui/icons-material/LightMode";
+
+import { useAppTheme } from "../theme/ThemeContext";
+
+
 import { logout, getAuthUser } from "../utils/auth";
 
 
@@ -46,6 +52,7 @@ export default function YamlNavigationLayout({
 }) {
     const navigate = useNavigate();
     const location = useLocation();
+    const { mode, toggleTheme } = useAppTheme();
 
     const [profileAnchor, setProfileAnchor] = useState(null);
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -218,6 +225,23 @@ export default function YamlNavigationLayout({
                         {navigation.brand?.title ||
                             "My Application"}
                     </Typography>
+
+                    <Tooltip title={`Switch to ${mode === "light" ? "dark" : "light"} mode`}>
+                        <IconButton
+                            color="inherit"
+                            onClick={toggleTheme}
+                            sx={{ mr: 1 }}
+                            aria-label="Toggle theme"
+                        >
+                            {mode === "light"
+                                ? <DarkModeIcon />
+                                : <LightModeIcon />
+                            }
+                        </IconButton>
+                    </Tooltip>
+
+
+
 
                     {topMenu.map((item) => (
                         item.children?.length ? (

@@ -9,10 +9,15 @@ import {
     Box,
     CircularProgress,
     Alert,
-    TextField
+    TextField, Menu, MenuItem,
 } from "@mui/material";
 
 import { DataGrid } from "@mui/x-data-grid";
+
+import * as XLSX from "xlsx";
+
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import TableViewIcon from "@mui/icons-material/TableView";
 
 import RefreshIcon from "@mui/icons-material/Refresh";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -56,7 +61,7 @@ export default function DataGridRenderer({
 
     const columns = source.columns || [];
 
-    const limit = source.limit || 10;
+   // const limit = source.limit || 10;
 
     const filter = source.filter || {};
 
@@ -83,6 +88,26 @@ export default function DataGridRenderer({
 
 
     const [searchText, setSearchText] = useState("");    
+
+
+    const [exportAnchorEl, setExportAnchorEl] = useState(null);
+
+    const exportMenuOpen = Boolean(exportAnchorEl);
+
+    const handleExportMenuOpen = (event) => {
+        setExportAnchorEl(event.currentTarget);
+    };
+
+    const handleExportMenuClose = () => {
+        setExportAnchorEl(null);
+    };
+
+
+
+
+
+
+
 
     // --------------------------------------------------
     // FILTER VALUE
@@ -167,7 +192,7 @@ export default function DataGridRenderer({
                 if (!cancelled) {
 
                     const mappedRows = Array.isArray(resultRows)
-                        ? resultRows.slice(0, limit).map((row, index) => ({
+                        ? resultRows.map((row, index) => ({
                             ...row,
                             _gridId: row.id ?? index
                         }))
@@ -193,7 +218,7 @@ export default function DataGridRenderer({
 
     }, [
         entity,
-        limit,
+       // limit,
         dataVersion,
         refreshKey,
         filter.field,
@@ -359,6 +384,360 @@ export default function DataGridRenderer({
                 : [];
 
 
+/*
+                // --------------------------------------------------
+                // FETCH ALL DETAIL RECORDS RECURSIVELY
+                // --------------------------------------------------
+
+                const fetchAllDetails = async (
+                    parentRows,
+                    config,
+                    parentEntity
+                ) => {
+
+                    if (!config?.entity || !config?.foreignKey) {
+                        return [];
+                    }
+
+                    const allDetails = [];
+
+                    for (const parentRow of parentRows) {
+
+                        const parentValue = parentRow[config.parentKey || "id"];
+
+                        if (
+                            parentValue === undefined ||
+                            parentValue === null
+                        ) {
+                            continue;
+                        }
+
+                        const params = new URLSearchParams();
+
+                        params.set(
+                            config.foreignKey,
+                            String(parentValue)
+                        );
+
+                        const url =
+                            `${API_URL}/api/${config.entity}?${params.toString()}`;
+
+                        const response = await fetch(url, {
+                            headers: {
+                                ...getAuthHeaders()
+                            }
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(
+                                `Failed to fetch ${config.entity}: ${response.status}`
+                            );
+                        }
+
+                        const result = await response.json();
+
+                        const detailRows = Array.isArray(result)
+                            ? result
+                            : [];
+
+                        detailRows.forEach(detailRow => {
+
+                            allDetails.push({
+                                ...detailRow,
+                                _parentId: parentValue
+                            });
+
+                        });
+
+                        // Fetch deeper nested details
+                        if (
+                            config.detail &&
+                            detailRows.length > 0
+                        ) {
+
+                            const nestedRows = await fetchAllDetails(
+                                detailRows,
+                                config.detail,
+                                config.entity
+                            );
+
+                            allDetails.push(...nestedRows);
+
+                        }
+
+                    }
+
+                    return allDetails;
+
+                };
+*/
+
+
+                                    
+                               
+                const exportToExcel = async () => {
+
+                    try {
+
+                        const workbook = XLSX.utils.book_new();
+
+                        // Collect all entity names from YAML configuration
+                        const entities = [];
+
+                        const collectEntities = (detailConfig) => {
+
+                            if (!detailConfig?.entity) return;
+
+                            entities.push({
+                                entity: detailConfig.entity,
+                                columns: detailConfig.columns || []
+                            });
+
+                            if (detailConfig.detail) {
+                                collectEntities(detailConfig.detail);
+                            }
+
+                        };
+
+                        // Master entity
+                        entities.push({
+                            entity: entity,
+                            columns: visibleColumns
+                        });
+
+                        // All child entities
+                        collectEntities(detailConfig);
+
+                        // Fetch every record from each table
+                        for (const item of entities) {
+
+                            const response = await fetch(
+                                `${API_URL}/api/${item.entity}`,
+                                {
+                                    headers: {
+                                        ...getAuthHeaders()
+                                    }
+                                }
+                            );
+
+                            if (!response.ok) {
+                                throw new Error(
+                                    `Failed to fetch ${item.entity}: ${response.status}`
+                                );
+                            }
+
+                            const data = await response.json();
+
+                            const columns = item.columns.length
+                                ? item.columns
+                                : Object.keys(data[0] || {}).filter(
+                                    field => !field.startsWith("_")
+                                );
+
+                            const exportData = data.map(row => {
+
+                                const record = {};
+
+                                columns.forEach(column => {
+
+                                    const field =
+                                        typeof column === "string"
+                                            ? column
+                                            : column.field;
+
+                                    const label =
+                                        typeof column === "string"
+                                            ? column
+                                            : column.label || field;
+
+                                    const value = row[field];
+
+                                    record[label] =
+                                        typeof value === "object" && value !== null
+                                            ? JSON.stringify(value)
+                                            : value ?? "";
+
+                                });
+
+                                return record;
+
+                            });
+
+                            const worksheet =
+                                XLSX.utils.json_to_sheet(exportData);
+
+                            XLSX.utils.book_append_sheet(
+                                workbook,
+                                worksheet,
+                                item.entity.substring(0, 31)
+                            );
+
+                        }
+
+                        XLSX.writeFile(
+                            workbook,
+                            "complete_export.xlsx"
+                        );
+
+                    } catch (error) {
+
+                        console.error("Excel export failed:", error);
+
+                        alert("Excel export failed. Check the console.");
+
+                    }
+
+                };
+
+
+
+
+                                
+                const exportToCSV = async () => {
+
+                    try {
+
+                        const allRecords = [];
+
+                        const entities = [];
+
+                        // Master table
+                        entities.push({
+                            entity: entity,
+                            columns: columns
+                        });
+
+                        // Collect detail and nested entities
+                        const collectEntities = (detail) => {
+
+                            if (!detail?.entity) return;
+
+                            entities.push({
+                                entity: detail.entity,
+                                columns: detail.columns || []
+                            });
+
+                            if (detail.detail) {
+                                collectEntities(detail.detail);
+                            }
+
+                        };
+
+                        collectEntities(detailConfig);
+
+                        // Fetch all records from every table
+                        for (const item of entities) {
+
+                            const response = await fetch(
+                                `${API_URL}/api/${item.entity}`,
+                                {
+                                    headers: {
+                                        ...getAuthHeaders()
+                                    }
+                                }
+                            );
+
+                            if (!response.ok) {
+                                throw new Error(
+                                    `Failed to fetch ${item.entity}: ${response.status}`
+                                );
+                            }
+
+                            const data = await response.json();
+
+                            data.forEach(row => {
+
+                                const record = {
+                                    entity: item.entity
+                                };
+
+                                const exportColumns = item.columns.length
+                                    ? item.columns
+                                    : Object.keys(row).filter(
+                                        field => !field.startsWith("_")
+                                    );
+
+                                exportColumns.forEach(column => {
+
+                                    const field =
+                                        typeof column === "string"
+                                            ? column
+                                            : column.field;
+
+                                    const value = row[field];
+
+                                    record[field] =
+                                        typeof value === "object" && value !== null
+                                            ? JSON.stringify(value)
+                                            : value ?? "";
+
+                                });
+
+                                allRecords.push(record);
+
+                            });
+
+                        }
+
+                        // Build CSV headers from all records
+                        const headers = [
+                            "entity",
+                            ...new Set(
+                                allRecords.flatMap(record =>
+                                    Object.keys(record).filter(
+                                        key => key !== "entity"
+                                    )
+                                )
+                            )
+                        ];
+
+                        const escapeCSV = (value) => {
+
+                            const text = String(value ?? "");
+
+                            return `"${text.replace(/"/g, '""')}"`;
+
+                        };
+
+                        const csvContent = [
+                            headers.map(escapeCSV).join(","),
+
+                            ...allRecords.map(record =>
+                                headers.map(header =>
+                                    escapeCSV(record[header])
+                                ).join(",")
+                            )
+
+                        ].join("\r\n");
+
+                        const blob = new Blob(
+                            ["\uFEFF" + csvContent],
+                            {
+                                type: "text/csv;charset=utf-8;"
+                            }
+                        );
+
+                        const url = URL.createObjectURL(blob);
+
+                        const link = document.createElement("a");
+
+                        link.href = url;
+                        link.download = "complete_export.csv";
+
+                        link.click();
+
+                        URL.revokeObjectURL(url);
+
+                    } catch (error) {
+
+                        console.error("CSV export failed:", error);
+
+                        alert("CSV export failed. Check the console.");
+
+                    }
+
+                };
+
     // --------------------------------------------------
     // MASTER GRID ROWS
     // --------------------------------------------------
@@ -404,6 +783,7 @@ export default function DataGridRenderer({
                 .includes(search);
         });
     });
+
 
     // --------------------------------------------------
     // RENDER EXPANDED CONTENT
@@ -774,47 +1154,133 @@ const renderExpandedContent = (row) => {
             }}
         >
 
-            <Box
-                sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    mb: 1
+           
+{/* HEADER + TOOLBAR */}
+
+<Box
+    sx={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        mb: 2,
+        gap: 2,
+        flexWrap: "wrap"
+    }}
+>
+
+    {/* TITLE */}
+
+    <Typography variant="h6">
+        {widget.title || entity}
+    </Typography>
+
+
+    {/* TOOLBAR */}
+
+    <Box
+        sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            flexWrap: "wrap"
+        }}
+    >
+
+        {/* SEARCH */}
+
+        <TextField
+            size="small"
+            placeholder="Search records..."
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            sx={{
+                width: 220
+            }}
+        />
+
+
+        {/* EXPORT DROPDOWN */}
+
+        <Tooltip title="Export">
+
+            <IconButton
+                size="small"
+                onClick={handleExportMenuOpen}
+                color="inherit"
+            >
+                <FileDownloadIcon />
+            </IconButton>
+
+        </Tooltip>
+
+        <Menu
+            anchorEl={exportAnchorEl}
+            open={exportMenuOpen}
+            onClose={handleExportMenuClose}
+            anchorOrigin={{
+                vertical: "bottom",
+                horizontal: "right"
+            }}
+            transformOrigin={{
+                vertical: "top",
+                horizontal: "right"
+            }}
+        >
+
+            <MenuItem
+                onClick={() => {
+                    handleExportMenuClose();
+                    exportToExcel();
                 }}
             >
+                <TableViewIcon
+                    fontSize="small"
+                    sx={{ mr: 1 }}
+                />
+                Export to Excel
+            </MenuItem>
 
-                <Typography variant="h6">
-                    {widget.title || entity}
-                </Typography>
+            <MenuItem
+                onClick={() => {
+                    handleExportMenuClose();
+                    exportToCSV();
+                }}
+            >
+                <FileDownloadIcon
+                    fontSize="small"
+                    sx={{ mr: 1 }}
+                />
+                Export to CSV
+            </MenuItem>
 
-                <Tooltip title="Refresh">
+        </Menu>
 
-                    <IconButton
-                        onClick={() => {
 
-                            setExpandedRows({});
-                            setDetailState({});
+         {/* REFRESH */}
 
-                            setRefreshKey(previous => previous + 1);
+        <Tooltip title="Refresh">
 
-                        }}
-                        size="small"
-                    >
-                        <RefreshIcon />
-                    </IconButton>
+            <IconButton
+                onClick={() => {
 
-                </Tooltip>
+                    setExpandedRows({});
+                    setDetailState({});
 
-            </Box>
+                    setRefreshKey(
+                        previous => previous + 1
+                    );
 
-            <TextField
+                }}
                 size="small"
-                fullWidth
-                placeholder="Search records..."
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                sx={{ mb: 2 }}
-            />
+            >
+                <RefreshIcon />
+            </IconButton>
+
+        </Tooltip>
+
+    </Box>
+
+</Box>
 
             <DataGrid
 

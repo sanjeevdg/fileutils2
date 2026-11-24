@@ -16,6 +16,7 @@ import {
     Alert,
     Select,
     MenuItem,
+    Menu,
     Checkbox,
     FormControl,FormControlLabel,
     Button
@@ -31,6 +32,15 @@ import {
     ThemeProvider,
     createTheme
 } from "@mui/material";
+
+
+import * as XLSX from "xlsx";
+
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import TableViewIcon from "@mui/icons-material/TableView";
+
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+
 import LightModeIcon from "@mui/icons-material/LightMode";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 
@@ -356,6 +366,18 @@ export default function EditableDataGridRenderer({
     // --------------------------------------------------
     // LOAD RECORDS
     // --------------------------------------------------
+    const [exportAnchorEl, setExportAnchorEl] = useState(null);
+
+    const exportMenuOpen = Boolean(exportAnchorEl);
+
+    const handleExportMenuOpen = (event) => {
+        setExportAnchorEl(event.currentTarget);
+    };
+
+    const handleExportMenuClose = () => {
+        setExportAnchorEl(null);
+    };
+
 
     useEffect(() => {
 
@@ -705,6 +727,157 @@ export default function EditableDataGridRenderer({
     });
 
 
+
+
+// --------------------------------------------------
+// EXPORT TO EXCEL
+// --------------------------------------------------
+
+const exportToExcel = () => {
+
+    const exportColumns = gridColumns.map(column => {
+
+        const field =
+            typeof column === "string"
+                ? column
+                : column.field;
+
+        const label =
+            typeof column === "string"
+                ? column
+                : column.label || field;
+
+        return {
+            field,
+            label
+        };
+
+    });
+
+    const exportData = rows.map(row => {
+
+        const record = {};
+
+        exportColumns.forEach(column => {
+
+            const value = row[column.field];
+
+            record[column.label] =
+                typeof value === "object" && value !== null
+                    ? JSON.stringify(value)
+                    : value ?? "";
+
+        });
+
+        return record;
+
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        "Data"
+    );
+
+    XLSX.writeFile(
+        workbook,
+        `${entity || "datagrid"}_export.xlsx`
+    );
+
+};
+
+
+
+
+// --------------------------------------------------
+// EXPORT TO CSV
+// --------------------------------------------------
+
+const exportToCSV = () => {
+
+    const exportColumns = gridColumns.map(column => {
+
+        const field =
+            typeof column === "string"
+                ? column
+                : column.field;
+
+        const label =
+            typeof column === "string"
+                ? column
+                : column.label || field;
+
+        return {
+            field,
+            label
+        };
+
+    });
+
+    const escapeCSV = (value) => {
+
+        if (typeof value === "object" && value !== null) {
+            value = JSON.stringify(value);
+        }
+
+        const text = String(value ?? "");
+
+        return `"${text.replace(/"/g, '""')}"`;
+
+    };
+
+    const headers = exportColumns
+        .map(column => escapeCSV(column.label))
+        .join(",");
+
+    const data = rows.map(row => {
+
+        return exportColumns.map(column => {
+
+            return escapeCSV(row[column.field]);
+
+        }).join(",");
+
+    });
+
+    const csvContent = [
+        headers,
+        ...data
+    ].join("\r\n");
+
+    const blob = new Blob(
+        ["\uFEFF" + csvContent],
+        {
+            type: "text/csv;charset=utf-8;"
+        }
+    );
+
+    const link = document.createElement("a");
+
+    const url = URL.createObjectURL(blob);
+
+    link.href = url;
+
+    link.download = `${entity || "datagrid"}_export.csv`;
+
+    link.click();
+
+    URL.revokeObjectURL(url);
+
+};
+
+
+
+
+
+
+
+
+
     // --------------------------------------------------
     // SEARCH
     // --------------------------------------------------
@@ -761,95 +934,171 @@ export default function EditableDataGridRenderer({
             }}
         >
 
-            {/* HEADER */}
+           
+{/* HEADER + TOOLBAR */}
 
-            <Box
+<Box
+    sx={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        mb: 2,
+        gap: 2,
+        flexWrap: "wrap"
+    }}
+>
+
+    {/* TITLE */}
+
+    <Typography variant="h6">
+        {widget.title || entity}
+    </Typography>
+
+
+    {/* TOOLBAR */}
+
+    <Box
+        sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            flexWrap: "wrap"
+        }}
+    >
+
+        {saving && (
+            <CircularProgress size={18} />
+        )}
+
+        {/* SEARCH */}
+
+        {props.showSearch !== false && (
+            <TextField
+                size="small"
+                placeholder="Search records..."
+                value={searchText}
+                onChange={event =>
+                    setSearchText(event.target.value)
+                }
                 sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    mb: 2
+                    width: 220,
+
+                    "& .MuiOutlinedInput-root": {
+                        bgcolor: "background.paper",
+                        color: "text.primary"
+                    },
+
+                    "& .MuiOutlinedInput-notchedOutline": {
+                        borderColor: "divider"
+                    }
+                }}
+            />
+        )}
+
+
+        {/* EXPORT DROPDOWN */}
+
+        <Tooltip title="Export">
+
+            <IconButton
+                size="small"
+                onClick={handleExportMenuOpen}
+                color="inherit"
+            >
+                <FileDownloadIcon />
+            </IconButton>
+
+        </Tooltip>
+
+        <Menu
+            anchorEl={exportAnchorEl}
+            open={exportMenuOpen}
+            onClose={handleExportMenuClose}
+            anchorOrigin={{
+                vertical: "bottom",
+                horizontal: "right"
+            }}
+            transformOrigin={{
+                vertical: "top",
+                horizontal: "right"
+            }}
+        >
+
+            <MenuItem
+                onClick={() => {
+                    handleExportMenuClose();
+                    exportToExcel();
                 }}
             >
-
-                <Typography variant="h6">
-                    {widget.title || entity}
-                </Typography>
-
-                <Box
-                    sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 1
-                    }}
-                >
-
-                    {saving && (
-                        <CircularProgress size={18} />
-                    )}
-                    <Tooltip title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}>
-
-                        <IconButton
-                            size="small"
-                            onClick={() => setDarkMode(previous => !previous)}
-                            color="inherit"
-                        >
-
-                            {darkMode
-                                ? <LightModeIcon />
-                                : <DarkModeIcon />
-                            }
-
-                        </IconButton>
-
-                    </Tooltip>
-                    <Tooltip title="Refresh">
-
-                        <IconButton
-                            size="small"
-                            onClick={() => {
-                                setRefreshKey(
-                                    previous => previous + 1
-                                );
-                            }}
-                        >
-                            <RefreshIcon />
-                        </IconButton>
-
-                    </Tooltip>
-
-                </Box>
-
-            </Box>
-
-
-            {/* SEARCH */}
-
-            {props.showSearch !== false && (
-
-                <TextField
-                    size="small"
-                    fullWidth
-                    placeholder="Search records..."
-                    value={searchText}
-                    onChange={event =>
-                        setSearchText(event.target.value)
-                    }
-                    sx={{
-                        mb: 2,
-
-                        "& .MuiOutlinedInput-root": {
-                            bgcolor: "background.paper",
-                            color: "text.primary"
-                        },
-
-                        "& .MuiOutlinedInput-notchedOutline": {
-                            borderColor: "divider"
-                        }
-                    }}
+                <TableViewIcon
+                    fontSize="small"
+                    sx={{ mr: 1 }}
                 />
+                Export to Excel
+            </MenuItem>
 
-            )}
+            <MenuItem
+                onClick={() => {
+                    handleExportMenuClose();
+                    exportToCSV();
+                }}
+            >
+                <FileDownloadIcon
+                    fontSize="small"
+                    sx={{ mr: 1 }}
+                />
+                Export to CSV
+            </MenuItem>
+
+        </Menu>
+
+
+        {/* DARK / LIGHT MODE */}
+
+        <Tooltip
+            title={
+                darkMode
+                    ? "Switch to Light Mode"
+                    : "Switch to Dark Mode"
+            }
+        >
+
+            <IconButton
+                size="small"
+                onClick={() =>
+                    setDarkMode(previous => !previous)
+                }
+                color="inherit"
+            >
+                {darkMode
+                    ? <LightModeIcon />
+                    : <DarkModeIcon />
+                }
+            </IconButton>
+
+        </Tooltip>
+
+
+        {/* REFRESH */}
+
+        <Tooltip title="Refresh">
+
+            <IconButton
+                size="small"
+                onClick={() => {
+                    setRefreshKey(
+                        previous => previous + 1
+                    );
+                }}
+            >
+                <RefreshIcon />
+            </IconButton>
+
+        </Tooltip>
+
+    </Box>
+
+</Box>
 
 
             {/* MESSAGES */}
