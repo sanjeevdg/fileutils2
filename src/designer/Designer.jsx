@@ -8,10 +8,15 @@ import {
 } from "@mui/material";
 
 import DashboardRenderer from "../pages/DashboardRenderer";
+import FigmaRenderer from "../pages/FigmaRenderer";
 import ComponentPalette from "./ComponentPalette";
 import PropertyPanel from "./PropertyPanel";
 const API_URL = import.meta.env.VITE_API_URL;
 import availableActions from "../config/availableActions";
+import FigmaPropertyPanel from "./FigmaPropertyPanel";
+
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 
 
 export default function Designer({
@@ -25,10 +30,12 @@ export default function Designer({
 
     const initialConfigName = name || "";
 
-        const [configName, setConfigName] =
-    useState(initialConfigName);
-
+        const [configName, setConfigName] =   useState(initialConfigName);
+        const [isFigmaConfig, setIsFigmaConfig] = useState(false);
    // const availableActions = Object.keys(handlers);
+        const [selectedFigmaNode, setSelectedFigmaNode] =    useState(null);
+        const [figmaMode, setFigmaMode] = useState("design");
+
 
     const getDashboardTitle = (name) => {
         if (!name) return "";
@@ -101,8 +108,11 @@ export default function Designer({
 
 
   const savePage = async () => {
-    if (!configName.trim()) {
-        alert("Please enter a configuration name");
+
+    const pageName = name?.trim();
+
+    if (!pageName) {
+        alert("Could not determine page name from URL");
         return;
     }
 
@@ -115,9 +125,7 @@ export default function Designer({
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    name: configName
-                        .trim()
-                        .replace(/^['"]+|['"]+$/g, ""),
+                    name: pageName.replace(/^['"]+|['"]+$/g, ""),
                     config: designerConfig
                 })
             }
@@ -193,8 +201,22 @@ export default function Designer({
                     );
                 }
 
-                setDesignerConfig(config || dashboardConfig);
+                const loadedConfig = config || dashboardConfig;
 
+                // Detect Figma YAML
+                const figmaPage = Object.values(
+                    loadedConfig?.pages || {}
+                ).find(page => page.type === "figma_page");
+
+                setIsFigmaConfig(!!figmaPage);
+
+                setDesignerConfig(loadedConfig);
+
+                // Figma configurations don't require dashboard metadata.
+               // if (figmaPage) {
+               //     setFullConfig({});
+               //     return;
+               //  }
 
             /*
              * Load the master configuration containing
@@ -1352,6 +1374,359 @@ if (configError) {
             </Typography>
         </Box>
     );
+}
+
+
+// --------------------------------
+// FIGMA DESIGNER
+// --------------------------------
+
+console.log("===== FIGMA DESIGNER DEBUG =====");
+
+console.log("isFigmaConfig:", isFigmaConfig);
+
+console.log("designerConfig:", designerConfig);
+
+console.log(
+    "Figma pages:",
+    Object.values(designerConfig?.pages || {})
+);
+
+
+if (isFigmaConfig && designerConfig) {
+
+    const figmaPage = Object.values(
+        designerConfig.pages || {}
+    ).find(page => page.type === "figma_page");
+
+
+console.log("FIGMA PAGE:", figmaPage);
+console.log("FIGMA DATA:", figmaPage?.figma);
+console.log("FIGMA CHILDREN:", figmaPage?.figma?.children);
+console.log(
+    "FIGMA CHILD COUNT:",
+    figmaPage?.figma?.children?.length
+);
+
+
+const updateFigmaNode = (field, value, nodeId = selectedFigmaNode?.id) => {
+
+
+    const selectedId = nodeId;
+
+    if (!selectedId) return;
+    
+    setDesignerConfig(prev => {
+
+        if (!prev) return prev;
+
+        const next = {
+            ...prev,
+            pages: { ...prev.pages }
+        };
+
+        const pageEntry = Object.entries(next.pages).find(
+            ([, page]) => page.type === "figma_page"
+        );
+
+        if (!pageEntry) return prev;
+
+        const [pageKey, page] = pageEntry;
+
+        const updateNode = (node) => {
+
+            if (node.id === selectedId) {
+                return {
+                    ...node,
+                    [field]: value
+                };
+            }
+
+            if (Array.isArray(node.children)) {
+                return {
+                    ...node,
+                    children: node.children.map(updateNode)
+                };
+            }
+
+            return node;
+        };
+
+        next.pages[pageKey] = {
+            ...page,
+            figma: {
+                ...page.figma,
+                children: (page.figma.children || []).map(updateNode)
+            }
+        };
+
+        return next;
+    });
+
+if (field === "name") {
+    console.log("UPDATED FIGMA NODE NAME:", selectedId, value);
+}
+    // Keep the selected properties panel synchronized
+    setSelectedFigmaNode(prev =>
+        prev?.id === selectedId
+            ? { ...prev, [field]: value }
+            : prev
+    );
+};
+
+
+
+
+const addFigmaComponent = (componentType, metadata = {}) => {
+
+    const newNode = {
+        id: `component_${Date.now()}`,
+        type: "component",
+        componentType,
+        name: metadata.label || componentType,
+        x: 100,
+        y: 100,
+        width: 220,
+        height: 48,
+        props: {
+            label: metadata.label || componentType,
+            ...(componentType === "select" && {
+                options: ["Option 1", "Option 2", "Option 3"]
+            })
+        }
+    };
+
+    setDesignerConfig(prev => {
+
+        if (!prev) return prev;
+
+        const next = {
+            ...prev,
+            pages: { ...prev.pages }
+        };
+
+        const pageEntry = Object.entries(next.pages).find(
+            ([, page]) => page.type === "figma_page"
+        );
+
+        if (!pageEntry) return prev;
+
+        const [pageKey, page] = pageEntry;
+
+        next.pages[pageKey] = {
+            ...page,
+            figma: {
+                ...page.figma,
+                children: [
+                    ...(page.figma.children || []),
+                    newNode
+                ]
+            }
+        };
+
+        return next;
+    });
+
+    setSelectedFigmaNode(newNode);
+
+    console.log("ADDED FIGMA COMPONENT:", newNode);
+};
+
+
+const deleteFigmaNode = () => {
+
+    const selectedId = selectedFigmaNode?.id;
+
+    if (!selectedId) return;
+
+    setDesignerConfig(prev => {
+
+        if (!prev) return prev;
+
+        const next = {
+            ...prev,
+            pages: { ...prev.pages }
+        };
+
+        const pageEntry = Object.entries(next.pages).find(
+            ([, page]) => page.type === "figma_page"
+        );
+
+        if (!pageEntry) return prev;
+
+        const [pageKey, page] = pageEntry;
+
+        const removeNode = (nodes) => {
+            return (nodes || [])
+                .filter(node => node.id !== selectedId)
+                .map(node => ({
+                    ...node,
+                    ...(Array.isArray(node.children) && {
+                        children: removeNode(node.children)
+                    })
+                }));
+        };
+
+        next.pages[pageKey] = {
+            ...page,
+            figma: {
+                ...page.figma,
+                children: removeNode(page.figma.children)
+            }
+        };
+
+        return next;
+    });
+
+    setSelectedFigmaNode(null);
+
+    console.log("DELETED FIGMA NODE:", selectedId);
+};
+
+
+    return (
+    <Box sx={{ height: "100vh", overflow: "hidden" }}>
+
+       {/* Header */}
+        <Box
+            sx={{
+                height: 64,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                px: 3,
+                borderBottom: "1px solid #ddd"
+            }}
+        >
+            <Typography variant="h6">
+                Figma Designer — {figmaPage?.title}
+            </Typography>
+
+            <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+
+                <ToggleButtonGroup
+                    value={figmaMode}
+                    exclusive
+                    size="small"
+                    onChange={(event, newMode) => {
+                        if (newMode !== null) {
+                            setFigmaMode(newMode);
+                        }
+                    }}
+                >
+                    <ToggleButton value="design">
+                        Design
+                    </ToggleButton>
+
+                    <ToggleButton value="preview">
+                        Preview
+                    </ToggleButton>
+                </ToggleButtonGroup>
+
+                <Button
+                    variant="contained"
+                    onClick={savePage}
+                >
+                    Save Figma YAML
+                </Button>
+
+            </Box>
+        </Box>
+
+        {/* Main Designer Area */}
+        
+        {/* Main Designer Area */}
+        <Box
+            sx={{
+                display: "grid",
+                gridTemplateColumns:
+                    figmaMode === "design"
+                        ? "220px minmax(0, 1fr) 320px"
+                        : "minmax(0, 1fr)",
+                height: "calc(100vh - 64px)",
+                overflow: "hidden"
+            }}
+        >
+
+            {/* Component Palette */}
+            <Box
+                sx={{
+                    borderRight: "1px solid #ddd",
+                    overflow: "auto",
+                    bgcolor: "#fff"
+                }}
+            >
+                {figmaMode === "design" && (
+                    <Box
+                        sx={{
+                            borderRight: "1px solid #ddd",
+                            overflow: "auto",
+                            bgcolor: "#fff"
+                        }}
+                    >
+                        <ComponentPalette
+                            mode="figma"
+                            onAdd={addFigmaComponent}
+                        />
+                    </Box>
+                )}
+            </Box>
+
+            {/* Figma Canvas */}
+            <Box
+                sx={{
+                    minWidth: 0,
+                    overflow: "auto",
+                    bgcolor: "#eeeeee",
+                    p: 3
+                }}
+            >
+                <Paper
+                    elevation={1}
+                    sx={{
+                        width: "100%",
+                        overflow: "hidden"
+                    }}
+                >
+                    <FigmaRenderer
+                        figma={figmaPage?.figma}
+                        selectedNodeId={selectedFigmaNode?.id}
+                        onSelectNode={(node) => {
+                            console.log("SELECTED NODE:", node);
+                            setSelectedFigmaNode(node);
+                        }}
+                        onUpdateNode={(nodeId, field, value) => {
+                            updateFigmaNode(field, value, nodeId);
+                        }}
+                        onDeleteNode={deleteFigmaNode}
+                    />
+                </Paper>
+            </Box>
+
+            {/* Figma Properties */}
+            {figmaMode === "design" && (
+                <Box
+                    sx={{
+                        borderLeft: "1px solid #ddd",
+                        bgcolor: "#fff",
+                        overflow: "auto",
+                        p: 2
+                    }}
+                >
+                    <FigmaPropertyPanel
+                        key={selectedFigmaNode?.id ?? "no-selection"}
+                        selectedNode={selectedFigmaNode}
+                        onUpdateNode={updateFigmaNode}
+                        onDeleteNode={deleteFigmaNode}
+                    />
+                </Box>
+            )}
+
+        </Box>
+
+
+    </Box>
+);
 }
 
 console.log("DESIGNER HANDLERS:", {

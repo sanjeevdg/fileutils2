@@ -1,19 +1,32 @@
+
 import React from "react";
+
 import FormRenderer from "./FormRenderer";
 import DashboardRenderer from "./DashboardRenderer";
-
+import FigmaRenderer from "./FigmaRenderer";
 
 export default function PageRenderer({
     config,
-    pageName = "customer",
-//    pageName = "widget_test",
+    pageName = "figma_page",
     context = {},
     handlers = {}
 }) {
 
-    const pageConfig =
-        config?.pages?.[pageName];
-console.log("PAGE CONFIG:", pageName, pageConfig);
+    //const pageConfig = config?.pages?.[pageName];
+    const resolvedPageName = config?.pages?.[pageName]
+    ? pageName
+    : config?.pages?.dashboard
+        ? "dashboard"
+        : pageName;
+
+    const pageConfig = config?.pages?.[resolvedPageName];
+
+
+    console.log("PAGE NAME:", pageName);
+    console.log("RESOLVED PAGE NAME:", resolvedPageName);
+    console.log("AVAILABLE PAGES:", Object.keys(config?.pages || {}));
+    console.log("PAGE CONFIG:", pageConfig);
+
     if (!pageConfig) {
         return (
             <div>
@@ -22,6 +35,18 @@ console.log("PAGE CONFIG:", pageName, pageConfig);
         );
     }
 
+    // -----------------------------------------
+    // FIGMA PAGE
+    // -----------------------------------------
+
+    if (pageConfig.type === "figma_page") {
+
+        return (
+            <FigmaRenderer
+                figma={pageConfig.figma}
+            />
+        );
+    }
 
     // -----------------------------------------
     // DASHBOARD
@@ -40,7 +65,6 @@ console.log("PAGE CONFIG:", pageName, pageConfig);
             />
         );
     }
-
 
     // -----------------------------------------
     // EXISTING YAML UI

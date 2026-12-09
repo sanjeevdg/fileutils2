@@ -12,7 +12,6 @@ const routeConfig = [
     { path: "/dashboard/new_frontend", layout: "user" },
     { path: "/dashboard/new_payment", layout: "user" },
     { path: "/dashboard/user_profile", layout: "user" },
-    { path: "/dashboard/new_payment", layout: "user" },
     { path: "/dashboard/my_orders", layout: "user" }, 
     { path: "/dashboard/user_login", layout: "none" },
     { path: "/dashboard/user_signup", layout: "none" },

@@ -17,7 +17,7 @@ import TestPicker from './pages/TestPicker';
 import PasswordPage from './pages/PasswordPage';
 import Designer from './designer/Designer';
 import ProtectedRoute from "./components/ProtectedRoute";
-
+import FigmaImport from "./pages/FigmaImport";
 import MitExpandableDataGrid from './components/MitExpandableDataGrid';
 import TwoLevelExpandableDataGrid from './pages/TwoLevelExpandableDataGrid';
 
@@ -87,7 +87,14 @@ function AppContent() {
                                 </ProtectedRoute>
                             }
                         />
-
+                        <Route
+                            path="/figma-import"
+                            element={
+                                <ProtectedRoute>
+                                    <FigmaImport />
+                                </ProtectedRoute>
+                            }
+                        />
                         <Route path="/testpicker" element={<TestPicker />} />
 
                         <Route

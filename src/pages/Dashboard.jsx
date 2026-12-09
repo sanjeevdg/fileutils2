@@ -2449,7 +2449,7 @@ return (
                 
             <PageRenderer
                 config={config}
-                pageName="dashboard"
+                pageName={name}
                 context={context}
                 handlers={handlers}
             />

@@ -77,7 +77,7 @@ const COMPONENT_GROUPS = [
 ];
 
 
-export default function ComponentPalette({ onAdd }) {
+export default function ComponentPalette({ onAdd, mode = "dashboard" }) {
 
     return (
 
@@ -200,7 +200,12 @@ export default function ComponentPalette({ onAdd }) {
                                     }
                                 }}
 
-                                onClick={() => onAdd(component.type)}
+                                onClick={() => {
+                                    onAdd?.(component.type, {
+                                        mode,
+                                        label: component.label
+                                    });
+                                }}
                             >
                                 + {component.label}
                             </Button>

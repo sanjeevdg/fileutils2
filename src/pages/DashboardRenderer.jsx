@@ -8,6 +8,7 @@ import {
 
 import WidgetRenderer from "./WidgetRenderer";
 
+
 export default function DashboardRenderer({
     node,
     context = {},
@@ -17,7 +18,9 @@ export default function DashboardRenderer({
     selectedWidgetId = null
 }) {
 
+     // Render imported Figma pages separately
 
+ 
 
     return (
         <Box
