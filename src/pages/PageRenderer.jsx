@@ -26,6 +26,7 @@ export default function PageRenderer({
     console.log("RESOLVED PAGE NAME:", resolvedPageName);
     console.log("AVAILABLE PAGES:", Object.keys(config?.pages || {}));
     console.log("PAGE CONFIG:", pageConfig);
+    console.log("MYPAGGECONTEXT-discount-batches:",context.discountBatches);
 
     if (!pageConfig) {
         return (
@@ -44,6 +45,11 @@ export default function PageRenderer({
         return (
             <FigmaRenderer
                 figma={pageConfig.figma}
+                context={{
+                    ...context,
+                    config: config
+                }}
+                handlers={handlers}
             />
         );
     }

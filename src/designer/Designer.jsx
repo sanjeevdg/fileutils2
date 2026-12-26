@@ -13,7 +13,7 @@ import ComponentPalette from "./ComponentPalette";
 import PropertyPanel from "./PropertyPanel";
 const API_URL = import.meta.env.VITE_API_URL;
 import availableActions from "../config/availableActions";
-import FigmaPropertyPanel from "./FigmaPropertyPanel";
+//import PropertyPanel from "./PropertyPanel";
 
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
@@ -1713,12 +1713,12 @@ const deleteFigmaNode = () => {
                         p: 2
                     }}
                 >
-                    <FigmaPropertyPanel
-                        key={selectedFigmaNode?.id ?? "no-selection"}
-                        selectedNode={selectedFigmaNode}
-                        onUpdateNode={updateFigmaNode}
-                        onDeleteNode={deleteFigmaNode}
-                    />
+                    <PropertyPanel
+                            key={selectedFigmaNode?.id ?? "no-selection"}
+                            selectedNode={selectedFigmaNode}
+                            onUpdateNode={updateFigmaNode}
+                            onDeleteNode={deleteFigmaNode}
+                        />
                 </Box>
             )}
 
@@ -1737,6 +1737,7 @@ console.log("FORM DATA:", formData);
 console.log("DESIGNER CONFIG:", designerConfig);
 console.log("ENTITY METADATA:", entityMetadata);
 console.log("DESIGNER SELECTED RECORD:", selectedRecord);
+console.log("MYCNTEXT:", context);
     return (
         <Box sx={{ height: "100vh" }}>
 

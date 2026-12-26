@@ -258,7 +258,7 @@ export default function WidgetRenderer({
                     handlers={handlers}
                 />
             );
-            case "button": {
+            /*case "button": {
                 const action = widget.events?.onClick;
                 const isLoginButton = action === "login";
                 const isLoading = isLoginButton && context?.loggingIn === true;
@@ -301,8 +301,73 @@ export default function WidgetRenderer({
 
                     </Button>
                 );
+            } */
+            
+            case "button": {
+                const action = widget.events?.onClick;
+
+                const isLoginButton = action === "login";
+                const isLoading =
+                    isLoginButton && context?.loggingIn === true;
+
+                return (
+                    <Button
+                        {...(widget.props || {})}
+                        disabled={
+                            Boolean(widget.props?.disabled) ||
+                            Boolean(isLoading)
+                        }
+                        onClick={async () => {
+
+                            if (isLoading) return;
+
+                            if (action) {
+                                if (action === "saveOrder") {
+
+                                    await handlers?.[action]?.(
+                                        context?.formData || {},
+                                        widget
+                                    );
+
+                                } else if (handlers?.[action]) {
+
+                                    await handlers[action](widget);
+
+                                } else if (handlers?.executeCustomAction) {
+
+                                    await handlers.executeCustomAction(
+                                        action,
+                                        widget,
+                                        context?.formData || {}
+                                    );
+
+                                } else {
+
+                                    console.error(
+                                        `Action not registered: ${action}`
+                                    );
+
+                                }
+                            }
+                        }}
+                    >
+                        {isLoading && (
+                            <CircularProgress
+                                size={18}
+                                color="inherit"
+                                sx={{ mr: 1 }}
+                            />
+                        )}
+
+                        {isLoading
+                            ? "Signing In..."
+                            : widget.text || "Button"}
+
+                    </Button>
+                );
             }
 
+             
             case "modal":
                 return (
                     <ModalRenderer

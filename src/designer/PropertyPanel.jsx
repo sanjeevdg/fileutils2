@@ -1,21 +1,806 @@
-import React from "react";
+import React, {useState} from "react";
 import {
     Box,
     Typography,
     TextField,
     Button,
     MenuItem,
-    Checkbox,FormControlLabel
+    Checkbox,
+    FormControlLabel,
+    Paper,
+    Divider,
+    InputLabel,
+    CircularProgress,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogContentText,
+    DialogActions
 } from "@mui/material";
+
+const API_BASE_URL =
+    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+
+function FigmaNodeProperties({
+    selectedNode,
+    onUpdateNode,
+    onDeleteNode
+}) {
+    const [uploading, setUploading] = useState(false);
+    const [uploadError, setUploadError] = useState("");
+    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+
+        if (!selectedNode) {
+        return (
+            <Paper sx={{ p: 2 }}>
+                <Typography color="text.secondary">
+                    Select an element to view its properties.
+                </Typography>
+            </Paper>
+        );
+    }
+
+    const {
+        id,
+        name,
+        type,
+        x,
+        y,
+        width,
+        height,
+        style = {}
+    } = selectedNode;
+
+    // Upload image to Cloudinary through FastAPI
+    const handleImageUpload = async (event) => {
+        const file = event.target.files?.[0];
+
+        if (!file) return;
+
+        setUploadError("");
+
+        if (!file.type.startsWith("image/")) {
+            setUploadError("Please select an image file.");
+            event.target.value = "";
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            setUploadError("Image must not exceed 5 MB.");
+            event.target.value = "";
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        setUploading(true);
+
+        try {
+            const response = await fetch(
+                `${API_BASE_URL}/api/figma-assets/upload`,
+                {
+                    method: "POST",
+                    body: formData
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.detail || "Image upload failed.");
+            }
+
+            onUpdateNode?.("image", data.image);
+            onUpdateNode?.("imageRef", data.imageRef);
+
+            const fills = [...(selectedNode.fills || [])];
+
+            if (fills.length > 0) {
+                fills[0] = {
+                    ...fills[0],
+                    image: data.image,
+                    imageRef: data.imageRef,
+                    type: "IMAGE"
+                };
+
+                onUpdateNode?.("fills", fills);
+            }
+
+        } catch (error) {
+            console.error("Figma image upload error:", error);
+            setUploadError(error.message || "Image upload failed.");
+
+        } finally {
+            setUploading(false);
+            event.target.value = "";
+        }
+    };
+
+
+    // Render a basic Figma property
+    const renderProperty = (
+        label,
+        value,
+        field,
+        numeric = false,
+        propertyKey = field,
+        onCommit = null
+    ) => (
+        <TextField
+            fullWidth
+            size="small"
+            label={label}
+            defaultValue={value ?? ""}
+            type={numeric ? "number" : "text"}
+            sx={{ mb: 2 }}
+            onBlur={(e) => {
+                const newValue = e.target.value;
+
+                if (newValue !== String(value ?? "")) {
+                    const finalValue = numeric
+                        ? Number(newValue)
+                        : newValue;
+
+                    if (onCommit) {
+                        onCommit(finalValue);
+                    } else {
+                        onUpdateNode?.(propertyKey, finalValue);
+                    }
+                }
+            }}
+        />
+    );
+
+        // Editable nested style property
+    const renderStyleProperty = (
+        label,
+        styleKey,
+        numeric = false
+    ) => (
+        renderProperty(
+            label,
+            style[styleKey],
+            "style",
+            numeric,
+            `style.${styleKey}`,
+            (newValue) => {
+                onUpdateNode?.("style", {
+                    ...style,
+                    [styleKey]: newValue
+                });
+            }
+        )
+    );
+
+    // Read-only property
+    const renderReadOnly = (label, value) => (
+        <TextField
+            fullWidth
+            size="small"
+            label={label}
+            value={value ?? ""}
+            InputProps={{ readOnly: true }}
+            sx={{ mb: 2 }}
+        />
+    );
+
+
+    // Update image fill opacity
+    const renderImageOpacity = () => {
+        const fills = [...(selectedNode.fills || [])];
+        const opacity = fills[0]?.opacity ?? 1;
+
+        return (
+            <TextField
+                fullWidth
+                size="small"
+                type="number"
+                label="Image Opacity (0–1)"
+                value={opacity}
+                inputProps={{ min: 0, max: 1, step: 0.1 }}
+                sx={{ mb: 2 }}
+                onChange={(e) => {
+                    const newFills = [...fills];
+
+                    if (newFills.length > 0) {
+                        newFills[0] = {
+                            ...newFills[0],
+                            opacity: Number(e.target.value)
+                        };
+
+                        onUpdateNode?.("fills", newFills);
+                    }
+                }}
+            />
+        );
+    };
+
+    // Update vector fill color
+    const renderVectorFillColor = () => {
+        const fills = selectedNode.fills || [];
+
+        const currentColor =
+            fills[0]?.color ||
+            style.backgroundColor ||
+            "#000000";
+
+        return (
+            <TextField
+                fullWidth
+                size="small"
+                label="Vector Fill Color"
+                value={currentColor}
+                sx={{ mb: 2 }}
+                onChange={(e) => {
+                    const color = e.target.value;
+
+                    const newFills = [...fills];
+
+                    if (newFills.length > 0) {
+                        newFills[0] = {
+                            ...newFills[0],
+                            color
+                        };
+                    }
+
+                    onUpdateNode?.("fills", newFills);
+
+                    onUpdateNode?.("style", {
+                        ...style,
+                        backgroundColor: color
+                    });
+                }}
+            />
+        );
+    };
+
+    // Update vector opacity
+    const renderVectorOpacity = () => {
+        const fills = selectedNode.fills || [];
+        const opacity = fills[0]?.opacity ?? 1;
+
+        return (
+            <TextField
+                fullWidth
+                size="small"
+                type="number"
+                label="Vector Opacity (0–1)"
+                value={opacity}
+                inputProps={{ min: 0, max: 1, step: 0.1 }}
+                sx={{ mb: 2 }}
+                onChange={(e) => {
+                    const newFills = [...fills];
+
+                    if (newFills.length > 0) {
+                        newFills[0] = {
+                            ...newFills[0],
+                            opacity: Number(e.target.value)
+                        };
+
+                        onUpdateNode?.("fills", newFills);
+                    }
+                }}
+            />
+        );
+    };
+
+     // Update text/style color
+    const renderColorProperty = (label, field) => (
+        <TextField
+            fullWidth
+            size="small"
+            label={label}
+            type="color"
+            value={style[field] || "#000000"}
+            sx={{ mb: 2 }}
+            onChange={(e) => {
+                onUpdateNode?.("style", {
+                    ...style,
+                    [field]: e.target.value
+                });
+            }}
+        />
+    );
+
+
+    const renderButtonProperties = () => {
+        const props = selectedNode?.props || {};
+        const events = selectedNode?.events || {};
+        const feedback = selectedNode?.feedback || {};
+
+        return (
+            <>
+                <Typography variant="subtitle2" gutterBottom>
+                    Button Properties
+                </Typography>
+
+                {renderProperty(
+                    "Text",
+                    selectedNode?.text || "",
+                    "text"
+                )}
+
+                <TextField
+                    select
+                    label="Variant"
+                    value={props.variant || "contained"}
+                    fullWidth
+                    size="small"
+                    onChange={(e) =>
+                        onUpdateNode?.("props", {
+                            ...props,
+                            variant: e.target.value
+                        })
+                    }
+                    sx={{ mb: 2 }}
+                >
+                    <MenuItem value="contained">Contained</MenuItem>
+                    <MenuItem value="outlined">Outlined</MenuItem>
+                    <MenuItem value="text">Text</MenuItem>
+                </TextField>
+
+                <TextField
+                    select
+                    label="Color"
+                    value={props.color || "primary"}
+                    fullWidth
+                    size="small"
+                    onChange={(e) =>
+                        onUpdateNode?.("props", {
+                            ...props,
+                            color: e.target.value
+                        })
+                    }
+                    sx={{ mb: 2 }}
+                >
+                    {[
+                        "primary",
+                        "secondary",
+                        "success",
+                        "error",
+                        "info",
+                        "warning",
+                        "inherit"
+                    ].map(color => (
+                        <MenuItem key={color} value={color}>
+                            {color}
+                        </MenuItem>
+                    ))}
+                </TextField>
+
+                <TextField
+                    select
+                    label="Size"
+                    value={props.size || "medium"}
+                    fullWidth
+                    size="small"
+                    onChange={(e) =>
+                        onUpdateNode?.("props", {
+                            ...props,
+                            size: e.target.value
+                        })
+                    }
+                    sx={{ mb: 2 }}
+                >
+                    <MenuItem value="small">Small</MenuItem>
+                    <MenuItem value="medium">Medium</MenuItem>
+                    <MenuItem value="large">Large</MenuItem>
+                </TextField>
+
+                <FormControlLabel
+                    control={
+                        <Checkbox
+                            checked={Boolean(props.fullWidth)}
+                            onChange={(e) =>
+                                onUpdateNode?.("props", {
+                                    ...props,
+                                    fullWidth: e.target.checked
+                                })
+                            }
+                        />
+                    }
+                    label="Full Width"
+                />
+
+                <Divider sx={{ my: 2 }} />
+
+                <Typography variant="subtitle2" gutterBottom>
+                    Button Action
+                </Typography>
+
+                <TextField
+                    label="On Click Action"
+                    value={events.onClick || ""}
+                    fullWidth
+                    size="small"
+                    onChange={(e) =>
+                        onUpdateNode?.("events", {
+                            ...events,
+                            onClick: e.target.value
+                        })
+                    }
+                    sx={{ mb: 2 }}
+                />
+
+                <Typography variant="subtitle2" gutterBottom>
+                    Feedback
+                </Typography>
+
+                <TextField
+                    label="Success Message"
+                    value={feedback.success || ""}
+                    fullWidth
+                    size="small"
+                    onChange={(e) =>
+                        onUpdateNode?.("feedback", {
+                            ...feedback,
+                            success: e.target.value
+                        })
+                    }
+                    sx={{ mb: 2 }}
+                />
+
+                <TextField
+                    label="Error Message"
+                    value={feedback.error || ""}
+                    fullWidth
+                    size="small"
+                    onChange={(e) =>
+                        onUpdateNode?.("feedback", {
+                            ...feedback,
+                            error: e.target.value
+                        })
+                    }
+                    sx={{ mb: 2 }}
+                />
+
+                <Divider sx={{ my: 2 }} />
+            </>
+        );
+    };
+
+
+    const renderSelectProperties = () => {
+        const props = selectedNode?.props || {};
+
+        return (
+            <>
+                <Typography variant="subtitle2" gutterBottom>
+                    Select Properties
+                </Typography>
+
+                {renderProperty(
+                    "Label",
+                    props.label,
+                    "props",
+                    false,
+                    "props.label",
+                    (newValue) => {
+                        onUpdateNode?.("props", {
+                            ...props,
+                            label: newValue
+                        });
+                    }
+                )}
+
+                <Box sx={{ py: 1 }}>
+                    <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ mb: 1 }}
+                    >
+                        Options (one per line)
+                    </Typography>
+
+                    <TextField
+                        fullWidth
+                        multiline
+                        minRows={3}
+                        size="small"
+                        defaultValue={(props.options || []).join("\n")}
+                        onBlur={(event) => {
+                            const options = event.target.value
+                                .split("\n")
+                                .map(option => option.trim())
+                                .filter(Boolean);
+
+                            onUpdateNode?.("props", {
+                                ...props,
+                                options
+                            });
+                        }}
+                    />
+                </Box>
+
+                <Divider sx={{ my: 2 }} />
+            </>
+        );
+    };
+
+
+
+
+
+       return (
+        <Paper
+            sx={{
+                p: 2,
+                height: "100%",
+                overflowY: "auto"
+            }}
+        >
+            <Typography variant="h6">
+                Figma Properties
+            </Typography>
+
+            <Divider sx={{ my: 2 }} />
+
+            {/* Identity */}
+            <Typography variant="subtitle2" gutterBottom>
+                Identity
+            </Typography>
+
+            {renderProperty("Name", name, "name")}
+
+            {renderReadOnly("ID", id)}
+            {renderReadOnly("Type", type)}
+
+            <Divider sx={{ my: 2 }} />
+
+            {/* Position */}
+            <Typography variant="subtitle2" gutterBottom>
+                Position
+            </Typography>
+
+            <Box sx={{ display: "flex", gap: 1 }}>
+                <Box sx={{ flex: 1 }}>
+                    {renderProperty("X", x, "x", true)}
+                </Box>
+
+                <Box sx={{ flex: 1 }}>
+                    {renderProperty("Y", y, "y", true)}
+                </Box>
+            </Box>
+
+            {/* Dimensions */}
+            <Typography variant="subtitle2" gutterBottom>
+                Dimensions
+            </Typography>
+
+            <Box sx={{ display: "flex", gap: 1 }}>
+                <Box sx={{ flex: 1 }}>
+                    {renderProperty(
+                        "Width",
+                        width,
+                        "width",
+                        true
+                    )}
+                </Box>
+
+                <Box sx={{ flex: 1 }}>
+                    {renderProperty(
+                        "Height",
+                        height,
+                        "height",
+                        true
+                    )}
+                </Box>
+            </Box>
+
+            <Divider sx={{ my: 2 }} />
+
+           {type === "component" &&
+                selectedNode.componentType === "button" &&
+                renderButtonProperties()
+            }
+
+            {type === "component" &&
+                selectedNode.componentType === "select" &&
+                renderSelectProperties()
+            }
+
+
+                        {/* Image Properties */}
+            {type === "image" && (
+                <>
+                    <Typography variant="subtitle2" gutterBottom>
+                        Image Properties
+                    </Typography>
+
+                    <Button
+                        variant="outlined"
+                        component="label"
+                        fullWidth
+                        disabled={uploading}
+                        sx={{ my: 1 }}
+                    >
+                        {uploading ? (
+                            <>
+                                <CircularProgress size={16} sx={{ mr: 1 }} />
+                                Uploading...
+                            </>
+                        ) : (
+                            "Upload / Replace Image"
+                        )}
+
+                        <input
+                            type="file"
+                            hidden
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            onChange={handleImageUpload}
+                        />
+                    </Button>
+
+                    {uploadError && (
+                        <Typography
+                            variant="caption"
+                            color="error"
+                            sx={{ display: "block", mb: 1 }}
+                        >
+                            {uploadError}
+                        </Typography>
+                    )}
+
+                    {renderReadOnly("Image URL", selectedNode.image)}
+
+                    {renderImageOpacity()}
+
+                    <Divider sx={{ my: 2 }} />
+                </>
+            )}
+
+            {/* Vector Properties */}
+            {type === "vector" && (
+                <>
+                    <Typography variant="subtitle2" gutterBottom>
+                        Vector Properties
+                    </Typography>
+
+                    {renderVectorFillColor()}
+                    {renderVectorOpacity()}
+
+                    <Divider sx={{ my: 2 }} />
+                </>
+            )}
+
+            {/* Typography */}
+            {type === "text" && (
+                <>
+                    <Typography variant="subtitle2" gutterBottom>
+                        Typography
+                    </Typography>
+
+                    {renderProperty(
+                        "Text",
+                        selectedNode.text,
+                        "text"
+                    )}
+
+                    {renderStyleProperty("Font Family", "fontFamily")}
+                    {renderStyleProperty("Font Size", "fontSize", true)}
+                    {renderStyleProperty("Font Weight", "fontWeight", true)}
+                    {renderStyleProperty("Font Style", "fontStyle")}
+                    {renderColorProperty("Font Color", "color")}
+
+                    <Divider sx={{ my: 2 }} />
+                </>
+            )}
+
+            {/* Remaining Style */}
+            <Typography variant="subtitle2" gutterBottom>
+                Style
+            </Typography>
+
+            {Object.entries(style)
+                .filter(([key]) =>
+                    ![
+                        "fontFamily",
+                        "fontSize",
+                        "fontWeight",
+                        "fontStyle",
+                        "color"
+                    ].includes(key)
+                )
+                .map(([key, value]) =>
+                    renderReadOnly(
+                        key,
+                        typeof value === "object"
+                            ? JSON.stringify(value)
+                            : String(value)
+                    )
+                )}    
+
+
+
+                          <Divider sx={{ my: 3 }} />
+
+            <Button
+                fullWidth
+                variant="contained"
+                color="error"
+                onClick={() => setDeleteDialogOpen(true)}
+            >
+                Delete Node
+            </Button>
+
+            <Dialog
+                open={deleteDialogOpen}
+                onClose={() => setDeleteDialogOpen(false)}
+            >
+                <DialogTitle>Delete Figma Node?</DialogTitle>
+
+                <DialogContent>
+                    <DialogContentText>
+                        Are you sure you want to delete
+                        "{selectedNode?.name || selectedNode?.type}"?
+                        This change will be applied to the current design.
+                    </DialogContentText>
+                </DialogContent>
+
+                <DialogActions>
+                    <Button
+                        onClick={() => setDeleteDialogOpen(false)}
+                    >
+                        Cancel
+                    </Button>
+
+                    <Button
+                        color="error"
+                        variant="contained"
+                        onClick={() => {
+                            onDeleteNode?.(id);
+                            setDeleteDialogOpen(false);
+                        }}
+                    >
+                        Delete
+                    </Button>
+                </DialogActions>
+            </Dialog>  
+
+        </Paper>
+    );
+}
+
+
 
 export default function PropertyPanel({
     widget,
     onChange,
     onDelete,
-    entityMetadata,
+    entityMetadata = {},
     availableActions,
-    onSelectWidget
+    onSelectWidget,
+
+    // Figma properties
+    selectedNode,
+    onUpdateNode,
+    onDeleteNode
+
 }) {
+
+
+        // Figma Designer property panel
+    if (onUpdateNode || onDeleteNode) {
+        return (
+            <FigmaNodeProperties
+                selectedNode={selectedNode}
+                onUpdateNode={onUpdateNode}
+                onDeleteNode={onDeleteNode}
+            />
+        );
+    }
+
+
+
+
+
+
+
+
+
+    
     if (!widget) {
         return (
             <Box
@@ -281,6 +1066,56 @@ return (
                 disabled
                 sx={{ mb: 3 }}
             />
+
+
+
+
+
+            {/* -------------------------------- */}
+            {/* FIGMA GEOMETRY PROPERTIES */}
+            {/* -------------------------------- */}
+
+            {(
+                widget.x !== undefined ||
+                widget.y !== undefined ||
+                widget.width !== undefined ||
+                widget.height !== undefined
+            ) && (
+                <>
+                    <Typography
+                        variant="subtitle2"
+                        sx={{ mb: 1 }}
+                    >
+                        Position & Size
+                    </Typography>
+
+                    <Box
+                        sx={{
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: 1,
+                            mb: 2
+                        }}
+                    >
+                        {["x", "y", "width", "height"].map((property) => (
+                            <TextField
+                                key={property}
+                                label={property.toUpperCase()}
+                                type="number"
+                                size="small"
+                                value={widget[property] ?? ""}
+                                onChange={(e) =>
+                                    onChange(property, Number(e.target.value))
+                                }
+                            />
+                        ))}
+                    </Box>
+                </>
+            )}
+
+
+
+
 
             {/* -------------------------------- */}
             {/* TYPOGRAPHY PROPERTIES */}

@@ -334,6 +334,10 @@ const [
     setOrders,
 ] = useState([]);
 
+const [allOrderItems, setAllOrderItems] = useState([]);
+const [products, setProducts] = useState([]);
+const [discountBatches, setDiscountBatches] = useState([]);
+    
 const updateField = (field, value) => {
 
     console.log(
@@ -562,13 +566,111 @@ async function loadOrders() {
 
     }
 
-    const data =
-        await response.json();
+    const data = await response.json();
+
+    // Load all order items for the dynamic Figma table
+    const itemsResponse = await fetch(
+        `${API_URL}/api/order_items`,
+        {
+            headers: {
+                ...getAuthHeaders()
+            }
+        }
+    );
+
+    if (!itemsResponse.ok) {
+        throw new Error(
+            `Failed to load order items: ${itemsResponse.status}`
+        );
+    }
+
+    const itemsData = await itemsResponse.json();
 
     setOrders(data);
+    setAllOrderItems(itemsData);
+
 }
 
 
+
+        async function loadProducts()  {
+
+            try {
+
+                setLoading(true);
+                setError("");
+
+                const response = await fetch(
+                    `${API_URL}/api/inventory`,
+                    {
+                        headers: {
+                            ...getAuthHeaders()
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Unable to load inventory");
+                }
+
+                const data = await response.json();
+
+                setProducts(
+                    Array.isArray(data)
+                        ? data
+                        : data.rows || data.items || []
+                );
+
+            } catch (err) {
+
+                console.error(err);
+                setError(err.message);
+
+            } finally {
+
+                setLoading(false);
+
+            }
+        };
+ async function loadDiscountBatches()  {
+
+            try {
+
+                setLoading(true);
+                setError("");
+
+                const response = await fetch(
+                    `${API_URL}/api/discount_batches`,
+                    {
+                        headers: {
+                            ...getAuthHeaders()
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Unable to load discount batches.");
+                }
+
+                const data = await response.json();
+
+                setDiscountBatches(
+                    Array.isArray(data)
+                        ? data
+                        : data.rows || data.items || []
+                );
+
+            } catch (err) {
+
+                console.error(err);
+                setError(err.message);
+
+            } finally {
+
+                setLoading(false);
+
+            }
+        };
 async function selectUser(event, user) {
 
     console.log("Selected user:", user);
@@ -721,6 +823,8 @@ useEffect(() => {
 
         await loadUsers();
         await loadOrders();
+        await loadProducts();
+        await loadDiscountBatches();
 
       }
       catch (err) {
@@ -2210,6 +2314,92 @@ async function selectOrder(
     );
 
 
+
+const executeCustomAction = async (actionName, buttonWidget, sourceFormData = formData) => {
+    console.log("=== EXECUTE CUSTOM ACTION ===", actionName);
+    console.log("FORM DATA:", formData);
+    const selectedFields = buttonWidget?.action?.fields;
+
+    const actionFormData = Array.isArray(selectedFields)
+        ? Object.fromEntries(
+            selectedFields
+                .filter(field =>
+                    Object.prototype.hasOwnProperty.call(sourceFormData || {}, field)
+                )
+                .map(field => [field, sourceFormData[field]])
+          )
+        : {};
+    try {
+        setError(null);
+        setMessage(null);
+
+        const response = await fetch(
+            `${API_URL}/api/actions/${actionName}`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    ...getAuthHeaders()
+                },
+                body: JSON.stringify({
+                    form_data: actionFormData,
+                    params: buttonWidget?.action?.params || {}
+                })
+            }
+        );
+
+        const responseText = await response.text();
+
+        let result = {};
+        try {
+            result = responseText ? JSON.parse(responseText) : {};
+        } catch {
+            result = { detail: responseText };
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                result.detail ||
+                result.message ||
+                `Action failed (${response.status})`
+            );
+        }
+        // Reset submitted form fields after successful action
+        if (Array.isArray(selectedFields)) {
+            setFormData(prev => {
+                const updated = { ...prev };
+
+                selectedFields.forEach(field => {
+                    if (Object.prototype.hasOwnProperty.call(updated, field)) {
+                        updated[field] = "";
+                    }
+                });
+
+                return updated;
+            });
+        }
+        setMessage(
+            buttonWidget?.feedback?.success ||
+            result.message ||
+            "Action completed successfully."
+        );
+
+        return result;
+
+    } catch (error) {
+        console.error(`CUSTOM ACTION ERROR [${actionName}]:`, error);
+
+        setError(
+            error.message ||
+            buttonWidget?.feedback?.error ||
+            "Action failed."
+        );
+
+        throw error;
+    }
+};
+
+
   /*
   =======================================================
   YAML CONTEXT
@@ -2220,6 +2410,9 @@ const context = {
     config,
     customers: filteredUsers,
     orders,
+    products,
+    discountBatches,
+    allOrderItems,
     selectedUser,
     selectedOrder,
     search,
@@ -2345,7 +2538,8 @@ const newOrder = () => {
     sendPasswordReset,
     backToLogin: () => {
         window.location.hash = "#/dashboard/user_login";
-        }
+        },
+    executeCustomAction    
 
   };
 
@@ -2447,12 +2641,12 @@ return (
                 )}
 
                 
-            <PageRenderer
-                config={config}
-                pageName={name}
-                context={context}
-                handlers={handlers}
-            />
+                <PageRenderer
+                    config={config}
+                    pageName={name}
+                    context={context}
+                    handlers={handlers}
+                />
             </YamlNavigationLayout>
         )}
 
